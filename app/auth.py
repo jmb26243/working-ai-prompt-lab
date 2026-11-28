@@ -1,5 +1,6 @@
+
 from flask import Blueprint, render_template, request, redirect, url_for, flash
-from flask_login import login_user, logout_user, login_required
+from flask_login import login_user, logout_user, login_required, current_user
 
 from app import db
 from app.models import User
@@ -66,3 +67,63 @@ def logout():
     logout_user()
     flash("You have been signed out.")
     return redirect(url_for("home"))
+
+
+@auth.route("/account", methods=["GET", "POST"])
+@login_required
+def account_settings():
+    if request.method == "POST":
+        new_username = request.form.get("username", "").strip()
+
+        if not new_username:
+            flash("Username cannot be empty.")
+            return redirect(url_for("auth.account_settings"))
+
+        existing_user = User.query.filter(
+            User.username == new_username,
+            User.id != current_user.id
+        ).first()
+
+        if existing_user:
+            flash("That username is already taken.")
+            return redirect(url_for("auth.account_settings"))
+
+        current_user.username = new_username
+        db.session.commit()
+
+        flash("Your username has been updated successfully!")
+        return redirect(url_for("auth.account_settings"))
+
+    return render_template("account_settings.html")
+
+@auth.route("/account/password", methods=["GET", "POST"])
+@login_required
+def change_password():
+    if request.method == "POST":
+        current_password = request.form.get("current_password", "")
+        new_password = request.form.get("new_password", "")
+        confirm_password = request.form.get("confirm_password", "")
+
+        # Verify the current password
+        if not current_user.check_password(current_password):
+            flash("Your current password is incorrect.")
+            return redirect(url_for("auth.change_password"))
+
+        # Check the new password length
+        if len(new_password) < 8:
+            flash("Your new password must be at least 8 characters.")
+            return redirect(url_for("auth.change_password"))
+
+        # Make sure the passwords match
+        if new_password != confirm_password:
+            flash("Your new passwords do not match.")
+            return redirect(url_for("auth.change_password"))
+
+        # Save the new password securely
+        current_user.set_password(new_password)
+        db.session.commit()
+
+        flash("Your password has been changed successfully!")
+        return redirect(url_for("auth.account_settings"))
+
+    return render_template("change_password.html")

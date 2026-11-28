@@ -135,3 +135,86 @@ def test_logout_success(client, app):
 
     assert response.status_code == 302
     assert "/login" in response.headers["Location"]
+
+
+def create_logged_in_user(client, app):
+    with app.app_context():
+        user = User(
+            username="passwordstudent",
+            email="password@example.com"
+        )
+        user.set_password("OldPassword123")
+        db.session.add(user)
+        db.session.commit()
+
+    client.post("/login", data={
+        "email": "password@example.com",
+        "password": "OldPassword123"
+    })
+
+    return client
+
+
+def test_password_change_success(client, app):
+    create_logged_in_user(client, app)
+
+    response = client.post("/account/password", data={
+        "current_password": "OldPassword123",
+        "new_password": "NewPassword456",
+        "confirm_password": "NewPassword456"
+    }, follow_redirects=True)
+
+    assert response.status_code == 200
+    assert b"Your password has been changed successfully!" in response.data
+
+    with app.app_context():
+        user = User.query.filter_by(email="password@example.com").first()
+        assert user.check_password("NewPassword456")
+        assert not user.check_password("OldPassword123")
+
+
+def test_password_change_wrong_current_password(client, app):
+    create_logged_in_user(client, app)
+
+    response = client.post("/account/password", data={
+        "current_password": "WrongPassword123",
+        "new_password": "NewPassword456",
+        "confirm_password": "NewPassword456"
+    }, follow_redirects=True)
+
+    assert b"Your current password is incorrect." in response.data
+
+    with app.app_context():
+        user = User.query.filter_by(email="password@example.com").first()
+        assert user.check_password("OldPassword123")
+
+
+def test_password_change_short_password(client, app):
+    create_logged_in_user(client, app)
+
+    response = client.post("/account/password", data={
+        "current_password": "OldPassword123",
+        "new_password": "short",
+        "confirm_password": "short"
+    }, follow_redirects=True)
+
+    assert b"Your new password must be at least 8 characters." in response.data
+
+
+def test_password_change_passwords_do_not_match(client, app):
+    create_logged_in_user(client, app)
+
+    response = client.post("/account/password", data={
+        "current_password": "OldPassword123",
+        "new_password": "NewPassword456",
+        "confirm_password": "DifferentPassword789"
+    }, follow_redirects=True)
+
+    assert b"Your new passwords do not match." in response.data
+
+
+def test_signed_out_user_cannot_access_password_change(client):
+    response = client.get("/account/password")
+
+    assert response.status_code == 302
+    assert "/login" in response.headers["Location"]
