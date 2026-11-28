@@ -218,3 +218,43 @@ def test_signed_out_user_cannot_access_password_change(client):
 
     assert response.status_code == 302
     assert "/login" in response.headers["Location"]
+
+
+
+def test_account_settings_update_username(client, app):
+    create_logged_in_user(client, app)
+
+    response = client.post("/account", data={
+        "username": "updatedstudent"
+    }, follow_redirects=True)
+
+    assert response.status_code == 200
+    assert b"Your username has been updated successfully!" in response.data
+
+    with app.app_context():
+        user = User.query.filter_by(email="password@example.com").first()
+        assert user.username == "updatedstudent"
+
+
+def test_account_settings_rejects_duplicate_username(client, app):
+    create_logged_in_user(client, app)
+
+    with app.app_context():
+        second_user = User(
+            username="takenusername",
+            email="second@example.com"
+        )
+        second_user.set_password("SecondPassword123")
+        db.session.add(second_user)
+        db.session.commit()
+
+    response = client.post("/account", data={
+        "username": "takenusername"
+    }, follow_redirects=True)
+
+    assert response.status_code == 200
+    assert b"That username is already taken." in response.data
+
+    with app.app_context():
+        user = User.query.filter_by(email="password@example.com").first()
+        assert user.username == "passwordstudent"
