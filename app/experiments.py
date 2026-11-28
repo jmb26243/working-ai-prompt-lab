@@ -63,3 +63,15 @@ def new_experiment():
         return redirect(url_for("experiments.new_experiment"))
 
     return render_template("new_experiment.html")
+
+@experiments.route("/dashboard")
+@login_required
+def dashboard():
+    user_experiments = Experiment.query.filter_by(
+        user_id=current_user.id
+    ).order_by(Experiment.created_at.desc()).all()
+
+    return render_template(
+        "dashboard.html",
+        experiments=user_experiments
+    )

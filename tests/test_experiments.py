@@ -113,3 +113,40 @@ def test_missing_required_field_is_rejected(logged_in_client, app):
 
     with app.app_context():
         assert Experiment.query.count() == 0
+
+def test_user_cannot_see_another_users_experiments(logged_in_client, app):
+    # First user creates an experiment
+    logged_in_client.post("/experiments/new", data={
+        "title": "Private Experiment",
+        "prompt": "Test prompt",
+        "ai_response": "Test response",
+        "relevance_score": "5",
+        "clarity_score": "5",
+        "completeness_score": "5",
+        "notes": "Private test."
+    })
+
+    # Create a second user
+    with app.app_context():
+        second_user = User(
+            username="student02",
+            email="student02@example.com"
+        )
+        second_user.set_password("Password456")
+        db.session.add(second_user)
+        db.session.commit()
+
+    # Sign in as the second user
+    second_client = app.test_client()
+
+    second_client.post("/login", data={
+        "email": "student02@example.com",
+        "password": "Password456"
+    })
+
+    # Check the second user's dashboard
+    response = second_client.get("/dashboard")
+
+    assert response.status_code == 200
+    assert b"Private Experiment" not in response.data
+    assert b"You haven't saved any experiments yet." in response.data
