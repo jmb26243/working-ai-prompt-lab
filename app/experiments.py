@@ -1,8 +1,7 @@
-
-from flask import Blueprint, render_template, request, redirect, url_for, flash
+from flask import Blueprint, render_template, request, redirect, url_for, flash, session
 from flask_login import login_required, current_user
 from app.evaluation import EqualWeightStrategy
-
+import secrets
 
 from app import db
 from app.models import Experiment
@@ -14,6 +13,15 @@ experiments = Blueprint("experiments", __name__)
 @login_required
 def new_experiment():
     if request.method == "POST":
+        submitted_token = request.form.get("submission_token", "")
+        saved_token = session.get("submission_token")
+
+        if not saved_token or not secrets.compare_digest(
+            submitted_token, saved_token
+        ):
+            flash("This form has already been submitted or has expired.")
+            return redirect(url_for("experiments.new_experiment"))
+
         title = request.form.get("title", "").strip()
         prompt = request.form.get("prompt", "").strip()
         ai_response = request.form.get("ai_response", "").strip()
@@ -42,7 +50,7 @@ def new_experiment():
             relevance_score,
             clarity_score,
             completeness_score
-)
+        )
 
         experiment = Experiment(
             title=title,
@@ -59,10 +67,19 @@ def new_experiment():
         db.session.add(experiment)
         db.session.commit()
 
+        session.pop("submission_token", None)
+
         flash("Your experiment has been saved successfully!")
         return redirect(url_for("experiments.new_experiment"))
 
-    return render_template("new_experiment.html")
+    if "submission_token" not in session:
+        session["submission_token"] = secrets.token_urlsafe(32)
+
+    return render_template(
+        "new_experiment.html",
+        submission_token=session["submission_token"]
+    )
+
 
 @experiments.route("/dashboard")
 @login_required
