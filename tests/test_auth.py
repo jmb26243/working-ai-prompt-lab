@@ -258,3 +258,69 @@ def test_account_settings_rejects_duplicate_username(client, app):
     with app.app_context():
         user = User.query.filter_by(email="password@example.com").first()
         assert user.username == "passwordstudent"
+
+
+
+def test_password_change_invalidates_other_sessions(client, app):
+    # Sign in using the first browser.
+    create_logged_in_user(client, app)
+
+    # Sign in to the same account using a second browser.
+    second_client = app.test_client()
+
+    second_login = second_client.post(
+        "/login",
+        data={
+            "email": "password@example.com",
+            "password": "OldPassword123"
+        },
+        follow_redirects=True
+    )
+
+    assert second_login.status_code == 200
+    assert b"Welcome back!" in second_login.data
+
+    # Confirm the second browser can access the dashboard.
+    response = second_client.get("/dashboard")
+    assert response.status_code == 200
+
+    # Change the password using the first browser.
+    response = client.post(
+        "/account/password",
+        data={
+            "current_password": "OldPassword123",
+            "new_password": "NewPassword456",
+            "confirm_password": "NewPassword456"
+        },
+        follow_redirects=True
+    )
+
+    assert response.status_code == 200
+    assert b"Your password has been changed successfully!" in response.data
+
+    # Check the session versions in both browsers.
+    with client.session_transaction() as first_session:
+        first_version = first_session.get("session_version")
+
+    with second_client.session_transaction() as second_session:
+        second_version = second_session.get("session_version")
+
+    # Check the version stored in the database.
+    with app.app_context():
+        user = User.query.filter_by(
+            email="password@example.com"
+        ).first()
+        database_version = user.session_version
+
+    print("First browser version:", first_version)
+    print("Second browser version:", second_version)
+    print("Database version:", database_version)
+
+    # The first browser should remain signed in.
+    response = client.get("/dashboard")
+    assert response.status_code == 200
+
+    # The second browser should now be signed out.
+    response = second_client.get("/dashboard")
+    assert response.status_code == 302
+    assert "/login" in response.headers["Location"]

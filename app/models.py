@@ -12,6 +12,12 @@ class User(UserMixin, db.Model):
     email = db.Column(db.String(120), unique=True, nullable=False)
     password_hash = db.Column(db.String(256), nullable=False)
 
+    session_version = db.Column(
+        db.Integer,
+        nullable=False,
+        default=1
+    )
+
     experiments = db.relationship(
         "Experiment",
         backref="user",

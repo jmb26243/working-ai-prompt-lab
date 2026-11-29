@@ -1,5 +1,5 @@
 
-from flask import Blueprint, render_template, request, redirect, url_for, flash
+from flask import Blueprint, render_template, request, redirect, url_for, flash, session
 from flask_login import login_user, logout_user, login_required, current_user
 
 from app import db
@@ -53,6 +53,8 @@ def login():
 
         if user and user.check_password(password):
             login_user(user)
+            session["session_version"] = user.session_version
+
             flash("Welcome back!")
             return redirect(url_for("home"))
 
@@ -65,6 +67,8 @@ def login():
 @login_required
 def logout():
     logout_user()
+    session.pop("session_version", None)
+
     flash("You have been signed out.")
     return redirect(url_for("home"))
 
@@ -96,6 +100,7 @@ def account_settings():
 
     return render_template("account_settings.html")
 
+
 @auth.route("/account/password", methods=["GET", "POST"])
 @login_required
 def change_password():
@@ -104,24 +109,28 @@ def change_password():
         new_password = request.form.get("new_password", "")
         confirm_password = request.form.get("confirm_password", "")
 
-        # Verify the current password
+        # Verify the current password.
         if not current_user.check_password(current_password):
             flash("Your current password is incorrect.")
             return redirect(url_for("auth.change_password"))
 
-        # Check the new password length
+        # Check the new password length.
         if len(new_password) < 8:
             flash("Your new password must be at least 8 characters.")
             return redirect(url_for("auth.change_password"))
 
-        # Make sure the passwords match
+        # Make sure the passwords match.
         if new_password != confirm_password:
             flash("Your new passwords do not match.")
             return redirect(url_for("auth.change_password"))
 
-        # Save the new password securely
+        # Save the new password and invalidate older sessions.
         current_user.set_password(new_password)
+        current_user.session_version += 1
         db.session.commit()
+
+        # Keep the current browser session valid.
+        session["session_version"] = current_user.session_version
 
         flash("Your password has been changed successfully!")
         return redirect(url_for("auth.account_settings"))
