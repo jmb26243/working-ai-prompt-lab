@@ -16,7 +16,6 @@ login_manager = LoginManager()
 @login_manager.user_loader
 def load_user(user_id):
     from app.models import User
-
     return db.session.get(User, int(user_id))
 
 
@@ -46,16 +45,11 @@ def create_app(test_config=None):
     app.config["SQLALCHEMY_DATABASE_URI"] = database_url
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 
-    # Apply test settings BEFORE initializing extensions.
+    # Apply test settings before initializing extensions.
     if test_config:
         app.config.update(test_config)
 
     db.init_app(app)
-
-    # Initialize database tables automatically on Render.
-    if os.environ.get("RENDER"):
-        with app.app_context():
-            db.create_all()
 
     login_manager.init_app(app)
     login_manager.login_view = "auth.login"
@@ -71,11 +65,19 @@ def create_app(test_config=None):
                 logout_user()
                 session.pop("session_version", None)
 
+    # Register application blueprints.
     from app.auth import auth
     app.register_blueprint(auth)
 
     from app.experiments import experiments
     app.register_blueprint(experiments)
+
+    # Create database tables on Render.
+    # Import models first so SQLAlchemy knows which tables to create.
+    if os.environ.get("RENDER"):
+        with app.app_context():
+            from app import models
+            db.create_all()
 
     @app.route("/")
     def home():
