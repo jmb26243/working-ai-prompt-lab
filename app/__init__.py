@@ -1,3 +1,6 @@
+
+import os
+
 from flask import Flask, render_template, session
 from flask_sqlalchemy import SQLAlchemy
 from flask_login import (
@@ -20,8 +23,27 @@ def load_user(user_id):
 def create_app(test_config=None):
     app = Flask(__name__)
 
-    app.config["SECRET_KEY"] = "dev-key-change-later"
-    app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///prompt_lab.db"
+    # Secret key: use Render's environment variable in production.
+    app.config["SECRET_KEY"] = os.environ.get(
+        "SECRET_KEY", "dev-key-change-later"
+    )
+
+    # Database: use PostgreSQL on Render and SQLite locally.
+    database_url = os.environ.get(
+        "DATABASE_URL", "sqlite:///prompt_lab.db"
+    )
+
+    # Configure PostgreSQL to use Psycopg 3.
+    if database_url.startswith("postgres://"):
+        database_url = database_url.replace(
+            "postgres://", "postgresql+psycopg://", 1
+        )
+    elif database_url.startswith("postgresql://"):
+        database_url = database_url.replace(
+            "postgresql://", "postgresql+psycopg://", 1
+        )
+
+    app.config["SQLALCHEMY_DATABASE_URI"] = database_url
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 
     # Apply test settings BEFORE initializing extensions.
@@ -29,6 +51,11 @@ def create_app(test_config=None):
         app.config.update(test_config)
 
     db.init_app(app)
+
+    # Initialize database tables automatically on Render.
+    if os.environ.get("RENDER"):
+        with app.app_context():
+            db.create_all()
 
     login_manager.init_app(app)
     login_manager.login_view = "auth.login"
