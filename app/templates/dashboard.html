@@ -13,6 +13,17 @@
 
 <body class="bg-light">
 
+{% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+        {% for category, message in messages %}
+            <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+        {% endfor %}
+    {% endif %}
+{% endwith %}
+
     <main class="container py-5">
 
         <div class="d-flex justify-content-between align-items-center mb-4">
@@ -65,10 +76,15 @@
                                     Saved: {{ experiment.created_at.strftime('%B %d, %Y') }}
                                 </p>
 
-                                <p>
-                                    <strong>Overall Rating:</strong>
-                                    {{ "%.1f"|format(experiment.rating) }}/5
-                                </p>
+                                <p class="mb-1">
+
+    <strong>Overall Rating:</strong>
+    {{ "%.1f"|format(experiment.rating) }}/5
+</p>
+
+<p class="text-secondary small">
+    Average of relevance, clarity, and completeness scores (equally weighted).
+</p>
 
                                 <hr>
 

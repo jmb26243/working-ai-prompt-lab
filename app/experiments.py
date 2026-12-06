@@ -69,8 +69,8 @@ def new_experiment():
 
         session.pop("submission_token", None)
 
-        flash("Your experiment has been saved successfully!")
-        return redirect(url_for("experiments.new_experiment"))
+        flash("Your experiment has been saved successfully!", "success")
+        return redirect(url_for("experiments.dashboard"))
 
     if "submission_token" not in session:
         session["submission_token"] = secrets.token_urlsafe(32)
